@@ -4,3 +4,10 @@ test:
 	@mkdir -p build
 	$(CC) -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-variable -I. $(CFLAGS) stack.c $(CORE) tests/loop.c -o build/loop
 	./build/loop
+
+.PHONY: peer interop
+peer:
+	@mkdir -p build
+	$(CC) -std=c99 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-variable -I. $(CFLAGS) stack.c $(CORE) tests/peer.c -o build/peer$(SUFFIX)
+interop: peer
+	python3 tests/interop.py

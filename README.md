@@ -35,3 +35,17 @@ Local destinations use lwIP loopback during `poll(0)`.
 Run `make test` for both IP families, checksum rejection and retransmission.
 The SDK has worked examples in `examples/core/tcpip` and assertions in
 `examples/module-libraries/entries/tcpip_tcpip` for all six frontends.
+
+## Kernel interoperability
+
+On Linux with user namespaces and `/dev/net/tun`, run `make interop`. The
+harness creates a private network namespace. Linux sockets send binary UDP
+datagrams and TCP streams through a TUN interface to the lwIP test peer.
+Both address families must return the exact payload and complete TCP shutdown.
+No interface or route changes are made in the host namespace.
+
+The same peer builds with an Android NDK compiler using
+`make peer CC="$CC" SUFFIX=-android`. For a physical test, place that executable on the attached
+Moto, then run `python3 tests/interop.py --android HOST_LAN_IP DEVICE_PATH`.
+The phone initiates a short-lived UDP tunnel to the harness over Wi-Fi. Only
+test packets cross it. Remove the test executable after the run.

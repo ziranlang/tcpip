@@ -1,0 +1,13 @@
+name: TCP and UDP
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  packets:
+    runs-on: build-native
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify both IP families and TCP retransmission
+        run: make test
