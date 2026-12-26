@@ -49,3 +49,10 @@ The same peer builds with an Android NDK compiler using
 Moto, then run `python3 tests/interop.py --android HOST_LAN_IP DEVICE_PATH`.
 The phone initiates a short-lived UDP tunnel to the harness over Wi-Fi. Only
 test packets cross it. Remove the test executable after the run.
+
+`make test` also runs `make ethernet`. This separate C fixture enables the
+bundled lwIP ARP and DHCP modules on a six-byte Ethernet interface, supplies
+a lease with conflict detection disabled, and checks ARP and IPv6 neighbor
+replies at the netif boundary. The ZX provider remains a raw IP interface.
+`make interop` reverses two TCP segments and drops one echo segment per
+family, checks recovery, and tests refusal on a closed port and fragmented UDP.
