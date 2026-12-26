@@ -55,6 +55,17 @@ static void wire(const char *local, const char *peer, int h) {
   assert(!zt_input(buf, n));
   assert(zt_receive(u, received) == sizeof data &&
          !memcmp(received, data, sizeof data));
+  uint8_t large[ZT_MTU] = {1};
+  for (int i = 0; i < 7; i++) {
+    assert(!zt_send(u, peer, 9030, data, sizeof data));
+  }
+  assert(zt_send(u, peer, 9030, large, sizeof large) < 0);
+  for (int i = 0; i < 7; i++) {
+    assert(zt_output(buf) == n);
+  }
+  assert(!zt_output(buf));
+  assert(!zt_send(u, peer, 9030, large, sizeof large));
+  assert(zt_output(buf) > 1400 && zt_output(buf) > h && !zt_output(buf));
   assert(!zt_close(u));
   int c = zt_connect(peer, 9050);
   assert(c > 0);

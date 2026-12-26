@@ -20,7 +20,7 @@ means submitted to lwIP. Invalid checksums can still result in silent discard.
 Local destinations use lwIP loopback during `poll(0)`.
 
 * `udpBind(address, port)` returns a positive endpoint. `udpSend(id, address,
-  port, hex)` sends one nonempty datagram (1472 bytes IPv4, 1452 IPv6).
+  port, hex)` sends one nonempty datagram (up to 1500 bytes). lwIP fragments payloads above 1472 bytes for IPv4 or 1452 for IPv6 on this interface. Drain room for both fragments before sending.
 * `tcpListen(address, port)` and `tcpConnect(address, port)` return positive
   handles. Poll until `tcpAccept(listener)` returns a peer (zero while idle).
   `tcpWrite(id, hex)` queues 1–1500 bytes once connected. TCP reads are stream

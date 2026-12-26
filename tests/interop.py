@@ -8,6 +8,15 @@ import sys
 import threading
 
 
+def read_exact(stream, size):
+    data = bytearray()
+    while len(data) < size:
+        chunk = stream.recv(size - len(data))
+        assert chunk, 'premature EOF'
+        data.extend(chunk)
+    return data
+
+
 def exercise():
     payload = bytes(range(256)) * 4 + b'\x00\xff'
     for family, local, remote in [(socket.AF_INET, '10.27.0.1', '10.27.0.2'),
@@ -16,17 +25,32 @@ def exercise():
             udp.settimeout(4)
             udp.bind((local, 9081))
             udp.connect((remote, 9080))
-            udp.send(payload)
-            assert udp.recv(1500) == payload
+            # Permit source fragmentation even when path MTU discovery is on.
+            level, option = (socket.IPPROTO_IP, 10) if family == socket.AF_INET else (socket.IPPROTO_IPV6, 23)
+            udp.setsockopt(level, option, 0)
+            for message in (payload, bytes(range(250)) * 6):
+                udp.send(message)
+                assert udp.recv(1501) == message
+        with socket.socket(family, socket.SOCK_STREAM) as refused:
+            refused.settimeout(4)
+            try:
+                refused.connect((remote, 9082))
+            except ConnectionRefusedError:
+                pass
+            else:
+                raise AssertionError('expected TCP reset')
         with socket.socket(family, socket.SOCK_STREAM) as tcp:
             tcp.settimeout(4)
             tcp.connect((remote, 9080))
+            burst = bytes(range(251)) * 12
+            tcp.sendall(burst)
+            assert read_exact(tcp, len(burst)) == burst
             for _ in range(12):
                 tcp.sendall(payload)
-                assert tcp.recv(len(payload), socket.MSG_WAITALL) == payload
+                assert read_exact(tcp, len(payload)) == payload
             tcp.shutdown(socket.SHUT_WR)
             assert tcp.recv(1) == b''
-        print(f'PASS Linux {family.name} UDP and TCP echo, stream and FIN')
+        print(f'PASS Linux {family.name} fragmented UDP, reset, TCP echo and FIN')
 
 
 def isolated(fd):
@@ -37,6 +61,17 @@ def isolated(fd):
                      'link set zt0 up']:
             subprocess.run(['ip', *args.split()], check=True)
         stop = threading.Event()
+        held, reordered, lost = {}, set(), {}
+        recovered = set()
+
+        def segment(packet):
+            version = packet[0] >> 4
+            if packet[9 if version == 4 else 6] != 6:
+                return None
+            tcp = packet[20 if version == 4 else 40:]
+            if len(tcp) > (tcp[12] >> 4) * 4:
+                return version, tcp[4:8]
+
         def pump():
             while not stop.is_set():
                 for source in select.select([tun, carrier], [], [], .05)[0]:
@@ -45,13 +80,32 @@ def isolated(fd):
                         # Ignore kernel multicast announcements.
                         if packet[0] >> 4 == 6 and packet[24] == 255:
                             continue
+                        key = segment(packet)
+                        if key and key[0] not in reordered:
+                            version = key[0]
+                            if version not in held:
+                                held[version] = packet
+                                continue
+                            assert segment(held[version]) != key
+                            carrier.send(packet)
+                            packet = held.pop(version)
+                            reordered.add(version)
                         carrier.send(packet)
                     else:
-                        tun.write(carrier.recv(1500))
+                        packet = carrier.recv(1500)
+                        key = segment(packet)
+                        if key and key[0] not in lost:
+                            lost[key[0]] = key
+                            continue
+                        if key and lost[key[0]] == key:
+                            recovered.add(key[0])
+                        tun.write(packet)
         worker = threading.Thread(target=pump)
         worker.start()
         try:
             exercise()
+            assert reordered == recovered == {4, 6}
+            print('PASS both families reordered inbound data and retransmitted lost echo')
         finally:
             stop.set()
             worker.join()

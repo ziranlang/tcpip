@@ -23,6 +23,7 @@ typedef struct {
 static Endpoint endpoints[SLOTS];
 static struct netif link_if;
 static Queue packets;
+static err_t emit_error;
 static int started, serial;
 static uint32_t now;
 
@@ -51,10 +52,12 @@ static int take(Queue *q, uint8_t *out) {
 
 static err_t emit(struct pbuf *p) {
   if (packets.count == DEPTH || p->tot_len > ZT_MTU) {
+    emit_error = ERR_BUF;
     return ERR_BUF;
   }
   struct pbuf *copy = pbuf_clone(PBUF_RAW, PBUF_RAM, p);
   if (!copy) {
+    emit_error = ERR_MEM;
     return ERR_MEM;
   }
   packets.items[packets.count++] = copy;
@@ -258,8 +261,7 @@ int zt_bind(const char *s, int port) {
 int zt_send(int id, const char *s, int port, const uint8_t *data, int len) {
   ip_addr_t a;
   Endpoint *e = lookup(id);
-  if (!e || !e->udp || !address(&a, s, port) || !data || len < 1 ||
-      len > ZT_MTU - (IP_IS_V6(&a) ? 48 : 28)) {
+  if (!e || !e->udp || !address(&a, s, port) || !data || len < 1 || len > ZT_MTU) {
     return ERR_ARG;
   }
   struct pbuf *p = pbuf_alloc(PBUF_TRANSPORT, len, PBUF_RAM);
@@ -268,7 +270,19 @@ int zt_send(int id, const char *s, int port, const uint8_t *data, int len) {
   }
   int err = pbuf_take(p, data, len);
   if (!err) {
+    // lwIP fragmenters ignore the output callback result. Keep each send
+    // atomic even when only the first fragment fits in the packet queue.
+    unsigned before = packets.count;
+    emit_error = ERR_OK;
     err = udp_sendto(e->udp, p, &a, port);
+    if (emit_error) {
+      err = emit_error;
+    }
+    if (err) {
+      while (packets.count > before) {
+        pbuf_free(packets.items[--packets.count]);
+      }
+    }
   }
   pbuf_free(p);
   return err;
