@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "name": "ziran/tcpip",
+  "license": "BSD-3-Clause",
+  "description": "Send TCP streams and UDP datagrams over IPv4 and IPv6 with lwIP.",
+  "entries": {
+    "tcpip": {
+      "source": "tcpip.c",
+      "kind": "library"
+    }
+  },
+  "hosts": {
+    "native": "native.json",
+    "include": [
+      "lwip",
+      "arch",
+      "netif",
+      "stack.h",
+      "lwipopts.h"
+    ]
+  },
+  "assets": [
+    "LICENSE",
+    "COPYING"
+  ]
+}
